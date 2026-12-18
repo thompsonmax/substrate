@@ -189,20 +189,18 @@ provider.
 ```yaml
 rules:
 - https:
-    hostnames: ["storage.googleapis.com"]
+    hostnames: ["api.example.com"]
     effects:
       replaceHeaders:
       - header: Authorization
         prefix: "Bearer "
         tokenExchange:
-          tokenUrl: https://sts.googleapis.com/v1/token
+          tokenUrl: https://sts.example.com/token
           subjectActorJwt:
-            audiences:
-            - https://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/ate/providers/actors
+            audiences: ["https://sts.example.com"]
             expirationSeconds: 3600
-          audiences:
-          - //iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/ate/providers/actors
-          scopes: ["https://www.googleapis.com/auth/cloud-platform"]
+          audiences: ["https://api.example.com"]
+          scopes: ["read"]
           requestedTokenType: urn:ietf:params:oauth:token-type:access_token
 ```
 
@@ -258,57 +256,9 @@ waits at most four seconds for all its injections, including this one, but
 the exchange keeps going for up to ten, so a slow endpoint still fills the
 cache for the next request.
 
-#### Google Cloud Workload Identity Federation
-
-Google Cloud's Security Token Service accepts an unauthenticated exchange. To
-use the policy above, create a workload identity pool and an OIDC provider
-that trusts the actor JWT issuer and admits only actor tokens:
-
-```bash
-gcloud iam workload-identity-pools providers create-oidc PROVIDER \
-  --project=PROJECT --location=global --workload-identity-pool=POOL \
-  --issuer-uri="$ISSUER" \
-  --attribute-condition="assertion.sub.startsWith('actor/') && 'actor.ate.dev' in assertion" \
-  --attribute-mapping="google.subject=assertion.sub.extract('actor/{actor}'),attribute.atespace=assertion['actor.ate.dev'].atespace"
-```
-
-1. `$ISSUER` is the actor JWT issuer, set by the `actorJWT.issuer` install
-   setting (see [operator-install.md](operator-install.md)). Google Cloud
-   reads the signing keys through the issuer's discovery document; to serve
-   it publicly, see [actor-jwt-federation.md](actor-jwt-federation.md). If the
-   issuer isn't publicly reachable, as the default `https://idp.<namespace>.svc`
-   isn't, upload the JWK set from `<issuer>/openid/v1/jwks` instead with
-   `--jwk-json-path`. An upload holds at most 8 keys and replaces the previous
-   one, so upload it again after each `kubectl ate admin add-jwt-key` (before
-   the new key signs anything) and after each `kubectl ate admin remove-jwt-key`.
-   [actor-jwt-key-rotation.md](actor-jwt-key-rotation.md) has the rotation
-   steps and the waits between them.
-2. Set `subjectActorJwt.audiences` to the provider's default allowed audience,
-   `https://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER`,
-   and `subjectActorJwt.expirationSeconds` to `3600` (STS caps the federated
-   token at the subject JWT's expiry). Set the exchange's `audiences` to the
-   provider's resource name without `https:`,
-   `//iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER`,
-   and set `requestedTokenType` to
-   `urn:ietf:params:oauth:token-type:access_token` (STS requires it).
-3. The attribute condition admits only actor tokens. The same issuer signs
-   tokens for workers acting for an actor, whose `sub` is
-   `worker-for-actor/<atespace>/<name>`; the condition keeps them out of the
-   pool. The mapping strips the `actor/` prefix from the `sub`,
-   `actor/<atespace>/<name>`, because Google Cloud limits `google.subject` to
-   127 characters. Atespace and actor names are each at most 63 characters, so
-   `<atespace>/<name>` always fits.
-4. Grant roles to
-   `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<atespace>/<name>`
-   for one actor, or to
-   `principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/attribute.atespace/<atespace>`
-   for an atespace. Don't grant the whole pool. Any atespace can have the
-   gateway mint its actors a JWT for any audience, so the audience doesn't
-   keep other tenants out.
-
-STS requires a scope, such as `https://www.googleapis.com/auth/cloud-platform`.
-It returns a federated token, which works with services that support direct
-resource access. The gateway doesn't impersonate a service account.
+For a Google Cloud Workload Identity Federation walkthrough, see
+[docs/actor-jwt-federation.md](https://github.com/ai-on-gke/substrate-gke/blob/main/docs/actor-jwt-federation.md)
+in substrate-gke.
 
 ### (Preview) Client certificates
 

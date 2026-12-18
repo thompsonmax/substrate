@@ -70,6 +70,6 @@ If the relying party doesn't accept ES256,
 
 To check the setup, have an egress policy inject a token for the relying
 party's audience into a request to a server you control, and present that
-token to the relying party. For a token exchange endpoint, such as Google
-Cloud STS, have the policy exchange the token with `tokenExchange` instead;
-see [Google Cloud Workload Identity Federation](egress-credential-injection.md#google-cloud-workload-identity-federation).
+token to the relying party. For a token exchange endpoint, have the policy exchange the token with
+`tokenExchange` instead; see
+[Token exchange](egress-credential-injection.md#token-exchange).
